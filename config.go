@@ -24,6 +24,7 @@ type Config struct {
 	SentryDsn    string   `yaml:"sentry_dsn"`
 	PatternFiles []string `yaml:"pattern_files"`
 	StateDir     string   `yaml:"state_dir"`
+	LogLevel     string   `yaml:"log_level"`
 	Inputs       []FileInputConfig
 }
 

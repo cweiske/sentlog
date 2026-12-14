@@ -5,6 +5,7 @@ import (
 	"path"
 	"testing"
 
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -31,6 +32,7 @@ pattern_files:
   - ../patterns2.txt
 # Directory for state files
 state_dir: /srv/sentlog
+log_level: warn
 
 # List of files that we want to watch
 inputs:
@@ -59,6 +61,7 @@ inputs:
 		SentryDsn:    "https://XXX@sentry.io/YYY",
 		PatternFiles: []string{"./patterns1.txt", "../patterns2.txt"},
 		StateDir:     "/srv/sentlog",
+		LogLevel:     "warn",
 		Inputs: []FileInputConfig{
 			{
 				File:           "/var/log/nginx/error.log",
@@ -107,4 +110,33 @@ func TestApplyCmdArgOverrides(t *testing.T) {
 		assert.Equal(t, 10, *input.FromLineNumber)
 	}
 	assert.True(t, follow, "original value must not be modified")
+}
+
+func TestParseLogLevel(t *testing.T) {
+	for input, expected := range map[string]logrus.Level{
+		"debug": logrus.DebugLevel, "info": logrus.InfoLevel,
+		"warn": logrus.WarnLevel, "Warning": logrus.WarnLevel, "ERROR": logrus.ErrorLevel,
+	} {
+		level, err := parseLogLevel(input)
+		assert.NoError(t, err, input)
+		assert.Equal(t, expected, level, input)
+	}
+
+	_, err := parseLogLevel("bogus")
+	assert.Error(t, err)
+}
+
+func TestApplyConfigLogLevel(t *testing.T) {
+	t.Cleanup(func() { log.SetLevel(logrus.InfoLevel) })
+
+	t.Setenv("SENTLOG_LOG_LEVEL", "")
+	log.SetLevel(logrus.InfoLevel)
+	applyConfigLogLevel(&Config{LogLevel: "error"})
+	assert.Equal(t, logrus.ErrorLevel, log.GetLevel())
+
+	// Environment variable wins over the configuration file
+	t.Setenv("SENTLOG_LOG_LEVEL", "debug")
+	log.SetLevel(logrus.DebugLevel)
+	applyConfigLogLevel(&Config{LogLevel: "error"})
+	assert.Equal(t, logrus.DebugLevel, log.GetLevel())
 }

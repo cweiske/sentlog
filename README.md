@@ -12,6 +12,7 @@
 - [Example](#Example)
 - [Configuration File](#Configuration-File)
 - [State Files](#State-Files)
+- [Log Level](#Log-Level)
 - [About Patterns](#About-Patterns)
 
 ## Introduction
@@ -100,6 +101,8 @@ pattern_files:
   - ../patterns2.txt
 # Optional: directory for state files (see "State Files")
 state_dir: /var/lib/sentlog
+# Optional: log level (debug, info, warn, error), see "Log Level"
+log_level: info
 
 # List of files that we want to watch
 inputs:
@@ -149,6 +152,39 @@ Without a state file (first start), `sentlog` reads the file from the beginning.
 Only when no state file can be written at all (no usable state directory and no `state_file`), it starts at the end of the file.
 An explicit `from_line_number` (`--from-line`) takes precedence over the state file.
 In dry-run mode state files are read, but not written.
+
+## Log Level
+
+The amount of log output is set with `log_level` in the configuration file
+or with the `SENTLOG_LOG_LEVEL` environment variable, which takes precedence:
+
+| Level   | Output                                                         |
+|---------|----------------------------------------------------------------|
+| `debug` | Everything, including debug messages                           |
+| `info`  | Default: startup and progress messages, warnings and errors    |
+| `warn`  | Only warnings (e.g. unusable state files) and errors           |
+| `error` | Only errors (e.g. failed writing of state files)               |
+
+`warning` is accepted as an alias for `warn`.
+An unknown value in `log_level` or `SENTLOG_LOG_LEVEL` aborts `sentlog`.
+Fatal errors that stop `sentlog` are always logged.
+
+```yaml
+log_level: warn
+```
+
+```sh
+SENTLOG_LOG_LEVEL=warn sentlog -c /etc/sentlog.yml
+```
+
+With systemd, the environment variable can be set in the service unit:
+
+```ini
+[Service]
+Environment=SENTLOG_LOG_LEVEL=warn
+```
+
+The `--verbose` flag is independent of the log level: it prints the extracted fields of every match.
 
 ## About Patterns
 

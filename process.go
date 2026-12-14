@@ -210,7 +210,7 @@ func processFile(fileInput *FileInputConfig, g *grok.Grok) {
 	var stateTracker *StateTracker
 	stateFile, err := getStateFilePath(fileInput, absFilePath)
 	if err != nil {
-		log.Printf("Not using a state file for \"%s\": %v", absFilePath, err)
+		log.Warnf("Not using a state file for \"%s\": %v", absFilePath, err)
 	}
 
 	var seekInfo tail.SeekInfo
@@ -274,7 +274,7 @@ func processFile(fileInput *FileInputConfig, g *grok.Grok) {
 
 	if stateTracker != nil {
 		if err := stateTracker.Save(); err != nil {
-			log.Printf("Writing state file failed: %v", err)
+			log.Errorf("Writing state file failed: %v", err)
 		}
 	}
 

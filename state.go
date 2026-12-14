@@ -114,7 +114,7 @@ func initStateDir(configured string) {
 		if configured != "" {
 			log.Fatal(stateDirErr)
 		}
-		log.Printf("No default state directory: %v", stateDirErr)
+		log.Warnf("No default state directory: %v", stateDirErr)
 		return
 	}
 	log.Printf("Using state directory \"%s\"", stateDir)
@@ -225,12 +225,12 @@ func loadState(stateFile string, absFilePath string) *FileState {
 	state, err := ReadStateFile(stateFile)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			log.Printf("Ignoring state file: %v", err)
+			log.Warnf("Ignoring state file: %v", err)
 		}
 		return nil
 	}
 	if state.Path != absFilePath {
-		log.Printf("Ignoring state file \"%s\": it belongs to \"%s\"", stateFile, state.Path)
+		log.Warnf("Ignoring state file \"%s\": it belongs to \"%s\"", stateFile, state.Path)
 		return nil
 	}
 	return state
@@ -276,7 +276,7 @@ func saveAllStates() {
 	defer trackersMutex.Unlock()
 	for _, t := range trackers {
 		if err := t.Save(); err != nil {
-			log.Printf("Writing state file failed: %v", err)
+			log.Errorf("Writing state file failed: %v", err)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/signal"
 	"strings"
@@ -105,21 +106,47 @@ func catchInterrupt(config *Config) {
 	}()
 }
 
+// parseLogLevel converts a log level name into a logrus level
+func parseLogLevel(level string) (logrus.Level, error) {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "debug":
+		return logrus.DebugLevel, nil
+	case "info":
+		return logrus.InfoLevel, nil
+	case "warn", "warning":
+		return logrus.WarnLevel, nil
+	case "error":
+		return logrus.ErrorLevel, nil
+	}
+	return logrus.InfoLevel, fmt.Errorf("unknown log level \"%s\"", level)
+}
+
 func initLogging() {
 	log.SetFormatter(&logrus.TextFormatter{
 		FullTimestamp: true,
 	})
+	log.SetLevel(logrus.InfoLevel)
 
-	var logLevel = logrus.InfoLevel
-
-	logLevelEnv := strings.ToLower(os.Getenv("SENTLOG_LOG_LEVEL"))
-	switch logLevelEnv {
-	case "debug":
-		logLevel = logrus.DebugLevel
-	case "info":
-		logLevel = logrus.InfoLevel
+	if env := os.Getenv("SENTLOG_LOG_LEVEL"); env != "" {
+		level, err := parseLogLevel(env)
+		if err != nil {
+			log.Fatalf("SENTLOG_LOG_LEVEL: %v", err)
+		}
+		log.SetLevel(level)
 	}
-	log.SetLevel(logLevel)
+}
+
+// applyConfigLogLevel sets the log level from the configuration file,
+// unless the SENTLOG_LOG_LEVEL environment variable is set.
+func applyConfigLogLevel(config *Config) {
+	if config.LogLevel == "" || os.Getenv("SENTLOG_LOG_LEVEL") != "" {
+		return
+	}
+	level, err := parseLogLevel(config.LogLevel)
+	if err != nil {
+		log.Fatalf("log_level in configuration file: %v", err)
+	}
+	log.SetLevel(level)
 }
 
 func showGreeting() {
@@ -182,7 +209,6 @@ func main() {
 			},
 		}
 	} else {
-		log.Println("Using parameters from the configuration file")
 		if *args.pattern != "" || *args.file != "" {
 			log.Fatalln("No pattern/file allowed when configuration file is provided, aborting")
 		}
@@ -193,6 +219,8 @@ func main() {
 			log.Fatal(err)
 		}
 		config = parsedConfig
+		applyConfigLogLevel(config)
+		log.Println("Using parameters from the configuration file")
 		log.Printf("Configuration file loaded: \"%s\"\n", configPath)
 		applyCmdArgOverrides(config, &args)
 	}
