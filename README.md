@@ -10,6 +10,7 @@
 - [Command Line Arguments](#Command-Line-Arguments)
 - [Example](#Example)
 - [Configuration File](#Configuration-File)
+- [State Files](#State-Files)
 - [About Patterns](#About-Patterns)
 
 ## Introduction
@@ -84,7 +85,38 @@ inputs:
     tags:
       pattern: nginx_error
       custom: tag
+    # Optional: where to store the read position of this file
+    # Default: /var/lib/sentlog/offset.var.log.nginx.error.log
+    state_file: /var/lib/sentlog/nginx-error.state
 ```
+
+## State Files
+
+`sentlog` remembers how far it has read each log file, so that after a restart it continues where it stopped.
+For every input file a state file is written every few seconds and on shutdown (`SIGINT`/`SIGTERM`).
+
+The state file is a plain text file with three lines: the full path of the log file, the byte offset and the inode of the log file:
+
+```
+/var/log/syslog
+123456
+789012
+```
+
+State files are named after the log file, with `/` replaced by `.`: `/var/log/syslog` becomes `offset.var.log.syslog`.
+They are stored in `/var/lib/sentlog/` when it is writable (usually as root);
+otherwise in `$XDG_STATE_HOME/sentlog/`, falling back to `~/.local/state/sentlog/`.
+Use `state_file` in an input's configuration to choose another path.
+
+On startup, a state file is used when it belongs to the same log file:
+
+- Same inode: reading continues at the stored offset.
+  If the file is now smaller than the offset (it was truncated), reading starts at the beginning.
+- Different inode (the log file was rotated): reading starts at the beginning of the new file.
+
+Without a state file, `sentlog` starts at the end of the file.
+An explicit `from_line_number` (`--from-line`) takes precedence over the state file.
+In dry-run mode state files are read, but not written.
 
 ## About Patterns
 

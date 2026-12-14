@@ -193,7 +193,33 @@ func processFile(fileInput *FileInputConfig, g *grok.Grok) {
 		fromLineNumber = *fileInput.FromLineNumber
 	}
 
-	seekInfo := getSeekInfo(file, fromLineNumber)
+	inode := fileInode(info)
+
+	// Determine the start position: an explicit line number wins,
+	// then the state file, then the end of the file.
+	var stateTracker *StateTracker
+	stateFile, err := getStateFilePath(fileInput, absFilePath)
+	if err != nil {
+		log.Printf("Not using a state file for \"%s\": %v", absFilePath, err)
+	}
+
+	var seekInfo tail.SeekInfo
+	resumed := false
+	if fromLineNumber < 0 && stateFile != "" {
+		seekInfo, resumed = resumeSeekInfo(loadState(stateFile, absFilePath), absFilePath, inode, info.Size())
+	}
+	if !resumed {
+		seekInfo = getSeekInfo(file, fromLineNumber)
+	}
+
+	if stateFile != "" {
+		startOffset := seekInfo.Offset
+		if seekInfo.Whence == io.SeekEnd {
+			startOffset = info.Size()
+		}
+		stateTracker = NewStateTracker(stateFile, FileState{Path: absFilePath, Offset: startOffset, Inode: inode})
+		log.Printf("Using state file \"%s\"", stateFile)
+	}
 
 	follow := true
 	if fileInput.Follow != nil {
@@ -208,7 +234,11 @@ func processFile(fileInput *FileInputConfig, g *grok.Grok) {
 			ReOpen:   follow,
 			Logger:   log,
 		})
+	if err != nil {
+		log.Fatal(err)
+	}
 
+	prevLineNum := 0
 	for line := range tailFile.Lines {
 		hub.WithScope(func(_ *sentry.Scope) {
 			processLine(line.Text, fileInput.Patterns, g, hub)
@@ -219,6 +249,24 @@ func processFile(fileInput *FileInputConfig, g *grok.Grok) {
 				Message: line.Text,
 				Level:   sentry.LevelInfo,
 			}, nil)
+		}
+
+		if stateTracker != nil {
+			// tail resets the line number when it re-opens a rotated
+			// or truncated file; the inode may have changed then.
+			if line.Num <= prevLineNum {
+				if newInfo, err := os.Stat(absFilePath); err == nil {
+					inode = fileInode(newInfo)
+				}
+			}
+			stateTracker.Update(line.SeekInfo.Offset, inode)
+		}
+		prevLineNum = line.Num
+	}
+
+	if stateTracker != nil {
+		if err := stateTracker.Save(); err != nil {
+			log.Printf("Writing state file failed: %v", err)
 		}
 	}
 
@@ -245,6 +293,8 @@ func runWithConfig(config *Config) {
 	if len(config.Inputs) == 0 {
 		log.Fatalln("No file inputs specified, aborting")
 	}
+
+	saveStatesRegularly()
 
 	// Process file inputs
 	for i := range config.Inputs {

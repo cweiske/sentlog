@@ -64,10 +64,11 @@ func initSentry(config *Config) {
 // Catches Ctrl-C
 func catchInterrupt() {
 	c := make(chan os.Signal, 1)
-	signal.Notify(c, os.Interrupt, syscall.SIGINT)
+	signal.Notify(c, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
 	go func() {
 		<-c
 		log.Println("Cleaning up...")
+		saveAllStates()
 		sentry.Flush(5 * time.Second)
 		os.Exit(1)
 	}()

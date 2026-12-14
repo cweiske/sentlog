@@ -9,7 +9,8 @@ import (
 type FileInputConfig struct {
 	File           string
 	Follow         *bool
-	FromLineNumber *int `yaml:"from_line_number"`
+	FromLineNumber *int   `yaml:"from_line_number"`
+	StateFile      string `yaml:"state_file"`
 	Patterns       []string
 	Tags           map[string]string
 }

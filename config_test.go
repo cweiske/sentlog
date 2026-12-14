@@ -39,7 +39,8 @@ inputs:
     # Additional tags that will be added to the Sentry event
     tags:
       pattern: nginx_error
-      custom: tag`)
+      custom: tag
+    state_file: /tmp/nginx.state`)
 	fileName := path.Join(temporaryDirectory, "config.yml")
 	err = os.WriteFile(fileName, payload, 0644)
 	if err != nil {
@@ -64,6 +65,7 @@ inputs:
 					"pattern": "nginx_error",
 					"custom":  "tag",
 				},
+				StateFile: "/tmp/nginx.state",
 			},
 		},
 	}, config)
