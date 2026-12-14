@@ -43,6 +43,21 @@ func initSentry(config *Config) {
 		return
 	}
 
+	// Inputs with their own DSN get their own client
+	needsGlobalDsn := false
+	for i := range config.Inputs {
+		input := &config.Inputs[i]
+		if input.SentryDsn == "" {
+			needsGlobalDsn = true
+			continue
+		}
+		client, err := sentry.NewClient(sentry.ClientOptions{Dsn: input.SentryDsn})
+		if err != nil {
+			log.Fatalf("Sentry initialization for \"%s\" failed: %v\n", input.File, err)
+		}
+		input.client = client
+	}
+
 	dsn := ""
 
 	if config.SentryDsn != "" {
@@ -52,7 +67,10 @@ func initSentry(config *Config) {
 	}
 
 	if dsn == "" {
-		log.Fatal("No DSN found\n")
+		if needsGlobalDsn {
+			log.Fatal("No DSN found\n")
+		}
+		return
 	}
 
 	err := sentry.Init(sentry.ClientOptions{Dsn: dsn})
@@ -61,15 +79,25 @@ func initSentry(config *Config) {
 	}
 }
 
+// Flushes the global and all per-input Sentry clients
+func flushSentry(config *Config, timeout time.Duration) {
+	sentry.Flush(timeout)
+	for i := range config.Inputs {
+		if client := config.Inputs[i].client; client != nil {
+			client.Flush(timeout)
+		}
+	}
+}
+
 // Catches Ctrl-C
-func catchInterrupt() {
+func catchInterrupt(config *Config) {
 	c := make(chan os.Signal, 1)
 	signal.Notify(c, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
 	go func() {
 		<-c
 		log.Println("Cleaning up...")
 		saveAllStates()
-		sentry.Flush(5 * time.Second)
+		flushSentry(config, 5*time.Second)
 		os.Exit(1)
 	}()
 }
@@ -150,6 +178,6 @@ func main() {
 	}
 
 	initSentry(config)
-	catchInterrupt()
+	catchInterrupt(config)
 	runWithConfig(config)
 }

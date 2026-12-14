@@ -3,16 +3,21 @@ package main
 import (
 	"os"
 
+	"github.com/getsentry/sentry-go"
 	"gopkg.in/yaml.v3"
 )
 
 type FileInputConfig struct {
 	File           string
+	SentryDsn      string `yaml:"sentry_dsn"`
 	Follow         *bool
 	FromLineNumber *int   `yaml:"from_line_number"`
 	StateFile      string `yaml:"state_file"`
 	Patterns       []string
 	Tags           map[string]string
+
+	// Sentry client for SentryDsn, created by initSentry
+	client *sentry.Client
 }
 
 type Config struct {

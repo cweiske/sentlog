@@ -40,7 +40,8 @@ inputs:
     tags:
       pattern: nginx_error
       custom: tag
-    state_file: /tmp/nginx.state`)
+    state_file: /tmp/nginx.state
+    sentry_dsn: https://AAA@sentry.io/BBB`)
 	fileName := path.Join(temporaryDirectory, "config.yml")
 	err = os.WriteFile(fileName, payload, 0644)
 	if err != nil {
@@ -58,6 +59,7 @@ inputs:
 		Inputs: []FileInputConfig{
 			{
 				File:           "/var/log/nginx/error.log",
+				SentryDsn:      "https://AAA@sentry.io/BBB",
 				Follow:         nil,
 				FromLineNumber: nil,
 				Patterns:       []string{"%{NGINX_ERROR_LOG}"},

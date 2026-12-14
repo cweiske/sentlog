@@ -159,6 +159,15 @@ func getSeekInfo(file *os.File, fromLineNumber int) tail.SeekInfo {
 	}
 }
 
+// newHubForInput returns a hub using the input's own Sentry client,
+// or a clone of the global hub when the input has no DSN of its own.
+func newHubForInput(fileInput *FileInputConfig) *sentry.Hub {
+	if fileInput.client != nil {
+		return sentry.NewHub(fileInput.client, sentry.NewScope())
+	}
+	return sentry.CurrentHub().Clone()
+}
+
 func processFile(fileInput *FileInputConfig, g *grok.Grok) {
 	defer wg.Done()
 
@@ -183,7 +192,7 @@ func processFile(fileInput *FileInputConfig, g *grok.Grok) {
 	log.Printf("Reading input from file \"%s\"", absFilePath)
 
 	// One hub per file/goroutine
-	hub := sentry.CurrentHub().Clone()
+	hub := newHubForInput(fileInput)
 	scope := hub.PushScope()
 	scope.SetTag("file_input_path", absFilePath)
 	scope.SetTags(fileInput.Tags)

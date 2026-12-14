@@ -78,6 +78,8 @@ pattern_files:
 # List of files that we want to watch
 inputs:
   - file: /var/log/nginx/error.log
+    # Optional: Sentry DSN for this input only (overrides the global sentry_dsn)
+    sentry_dsn: https://AAA@sentry.io/BBB
     # Patterns to find and report
     patterns:
       - "%{NGINX_ERROR_LOG}"
@@ -89,6 +91,8 @@ inputs:
     # Default: /var/lib/sentlog/offset.var.log.nginx.error.log
     state_file: /var/lib/sentlog/nginx-error.state
 ```
+
+When every input has its own `sentry_dsn`, the global `sentry_dsn` (or `SENTLOG_SENTRY_DSN`) is not required.
 
 ## State Files
 
