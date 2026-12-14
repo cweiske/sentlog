@@ -205,7 +205,8 @@ func processFile(fileInput *FileInputConfig, g *grok.Grok) {
 	inode := fileInode(info)
 
 	// Determine the start position: an explicit line number wins,
-	// then the state file, then the end of the file.
+	// then the state file (beginning of the file when there is none yet).
+	// Without any usable state file location: the end of the file.
 	var stateTracker *StateTracker
 	stateFile, err := getStateFilePath(fileInput, absFilePath)
 	if err != nil {
@@ -213,11 +214,9 @@ func processFile(fileInput *FileInputConfig, g *grok.Grok) {
 	}
 
 	var seekInfo tail.SeekInfo
-	resumed := false
 	if fromLineNumber < 0 && stateFile != "" {
-		seekInfo, resumed = resumeSeekInfo(loadState(stateFile, absFilePath), absFilePath, inode, info.Size())
-	}
-	if !resumed {
+		seekInfo = resumeSeekInfo(loadState(stateFile, absFilePath), absFilePath, inode, info.Size())
+	} else {
 		seekInfo = getSeekInfo(file, fromLineNumber)
 	}
 
@@ -303,6 +302,7 @@ func runWithConfig(config *Config) {
 		log.Fatalln("No file inputs specified, aborting")
 	}
 
+	initStateDir(config.StateDir)
 	saveStatesRegularly()
 
 	// Process file inputs

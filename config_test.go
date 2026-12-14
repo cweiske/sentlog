@@ -29,6 +29,8 @@ sentry_dsn: https://XXX@sentry.io/YYY
 pattern_files:
   - ./patterns1.txt
   - ../patterns2.txt
+# Directory for state files
+state_dir: /srv/sentlog
 
 # List of files that we want to watch
 inputs:
@@ -56,6 +58,7 @@ inputs:
 	assert.Equal(t, &Config{
 		SentryDsn:    "https://XXX@sentry.io/YYY",
 		PatternFiles: []string{"./patterns1.txt", "../patterns2.txt"},
+		StateDir:     "/srv/sentlog",
 		Inputs: []FileInputConfig{
 			{
 				File:           "/var/log/nginx/error.log",

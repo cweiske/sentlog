@@ -41,9 +41,9 @@ var (
 	trackersMutex sync.Mutex
 	trackers      []*StateTracker
 
-	defaultStateDirOnce sync.Once
-	defaultStateDir     string
-	defaultStateDirErr  error
+	// Directory for state files, set by initStateDir
+	stateDir    string
+	stateDirErr = errors.New("state directory not initialized")
 )
 
 // stateFileName returns the name of the state file for the given absolute
@@ -52,19 +52,19 @@ func stateFileName(absFilePath string) string {
 	return "offset" + strings.ReplaceAll(filepath.ToSlash(absFilePath), "/", ".")
 }
 
-// isWritableDir creates the directory if needed and checks that
+// checkWritableDir creates the directory if needed and checks that
 // we are able to create files in it.
-func isWritableDir(dir string, perm os.FileMode) bool {
+func checkWritableDir(dir string, perm os.FileMode) error {
 	if err := os.MkdirAll(dir, perm); err != nil {
-		return false
+		return err
 	}
 	f, err := os.CreateTemp(dir, ".write-test-*")
 	if err != nil {
-		return false
+		return err
 	}
 	f.Close()
 	os.Remove(f.Name())
-	return true
+	return nil
 }
 
 // userStateDir returns $XDG_STATE_HOME/sentlog, with a fallback
@@ -80,40 +80,56 @@ func userStateDir() (string, error) {
 	return filepath.Join(home, ".local", "state", "sentlog"), nil
 }
 
-// getDefaultStateDir determines the directory for state files:
-// /var/lib/sentlog if writable, the user's state directory otherwise.
-func getDefaultStateDir() (string, error) {
-	defaultStateDirOnce.Do(func() {
-		if isWritableDir(systemStateDir, 0755) {
-			defaultStateDir = systemStateDir
-			return
+// resolveStateDir determines the directory for state files:
+// the configured directory if given, otherwise /var/lib/sentlog if writable,
+// and the user's state directory as last resort.
+func resolveStateDir(configured string) (string, error) {
+	if configured != "" {
+		if err := checkWritableDir(configured, 0755); err != nil {
+			return "", fmt.Errorf("configured state directory \"%s\" is not writable: %w", configured, err)
 		}
+		return configured, nil
+	}
 
-		dir, err := userStateDir()
-		if err != nil {
-			defaultStateDirErr = fmt.Errorf("cannot determine state directory: %w", err)
-			return
+	if err := checkWritableDir(systemStateDir, 0755); err == nil {
+		return systemStateDir, nil
+	}
+
+	dir, err := userStateDir()
+	if err != nil {
+		return "", fmt.Errorf("cannot determine state directory: %w", err)
+	}
+	if err := checkWritableDir(dir, 0700); err != nil {
+		return "", fmt.Errorf("state directory \"%s\" is not writable: %w", dir, err)
+	}
+	return dir, nil
+}
+
+// initStateDir sets the directory for state files.
+// A configured directory that cannot be used is a fatal error;
+// without a usable default directory only inputs with state_file get state.
+func initStateDir(configured string) {
+	stateDir, stateDirErr = resolveStateDir(configured)
+	if stateDirErr != nil {
+		if configured != "" {
+			log.Fatal(stateDirErr)
 		}
-		if !isWritableDir(dir, 0700) {
-			defaultStateDirErr = fmt.Errorf("state directory \"%s\" is not writable", dir)
-			return
-		}
-		defaultStateDir = dir
-	})
-	return defaultStateDir, defaultStateDirErr
+		log.Printf("No default state directory: %v", stateDirErr)
+		return
+	}
+	log.Printf("Using state directory \"%s\"", stateDir)
 }
 
 // getStateFilePath returns the configured state file path,
-// or the default one in the default state directory.
+// or the default one in the state directory.
 func getStateFilePath(fileInput *FileInputConfig, absFilePath string) (string, error) {
 	if fileInput.StateFile != "" {
 		return fileInput.StateFile, nil
 	}
-	dir, err := getDefaultStateDir()
-	if err != nil {
-		return "", err
+	if stateDirErr != nil {
+		return "", stateDirErr
 	}
-	return filepath.Join(dir, stateFileName(absFilePath)), nil
+	return filepath.Join(stateDir, stateFileName(absFilePath)), nil
 }
 
 // ReadStateFile parses a state file.
@@ -184,23 +200,24 @@ func WriteStateFile(filename string, state FileState) error {
 }
 
 // resumeSeekInfo decides where to continue reading, based on a stored state.
-// Returns false when the state cannot be used.
-func resumeSeekInfo(state *FileState, absFilePath string, inode uint64, size int64) (tail.SeekInfo, bool) {
+// Without a (matching) state the file is read from the beginning.
+func resumeSeekInfo(state *FileState, absFilePath string, inode uint64, size int64) tail.SeekInfo {
 	if state == nil || state.Path != absFilePath {
-		return tail.SeekInfo{}, false
+		log.Printf("No state for \"%s\", reading from the beginning", absFilePath)
+		return tail.SeekInfo{Offset: 0, Whence: io.SeekStart}
 	}
 	if state.Inode != inode {
 		// File has been rotated: read the new file from the start
 		log.Printf("Inode of \"%s\" changed, reading from the beginning", absFilePath)
-		return tail.SeekInfo{Offset: 0, Whence: io.SeekStart}, true
+		return tail.SeekInfo{Offset: 0, Whence: io.SeekStart}
 	}
 	if state.Offset > size {
 		// File has been truncated
 		log.Printf("\"%s\" is smaller than the stored offset, reading from the beginning", absFilePath)
-		return tail.SeekInfo{Offset: 0, Whence: io.SeekStart}, true
+		return tail.SeekInfo{Offset: 0, Whence: io.SeekStart}
 	}
 	log.Printf("Resuming \"%s\" at offset %d", absFilePath, state.Offset)
-	return tail.SeekInfo{Offset: state.Offset, Whence: io.SeekStart}, true
+	return tail.SeekInfo{Offset: state.Offset, Whence: io.SeekStart}
 }
 
 // loadState reads the state file of a log file. A missing state file is not an error.

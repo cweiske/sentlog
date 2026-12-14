@@ -43,24 +43,14 @@ func TestReadStateFileInvalid(t *testing.T) {
 
 func TestResumeSeekInfo(t *testing.T) {
 	state := &FileState{Path: "/var/log/syslog", Offset: 100, Inode: 42}
+	beginning := tail.SeekInfo{Offset: 0, Whence: io.SeekStart}
 
-	_, ok := resumeSeekInfo(nil, "/var/log/syslog", 42, 200)
-	assert.False(t, ok, "no state")
-
-	_, ok = resumeSeekInfo(state, "/var/log/other", 42, 200)
-	assert.False(t, ok, "different path")
-
-	seek, ok := resumeSeekInfo(state, "/var/log/syslog", 42, 200)
-	assert.True(t, ok)
-	assert.Equal(t, tail.SeekInfo{Offset: 100, Whence: io.SeekStart}, seek, "same file")
-
-	seek, ok = resumeSeekInfo(state, "/var/log/syslog", 43, 200)
-	assert.True(t, ok)
-	assert.Equal(t, tail.SeekInfo{Offset: 0, Whence: io.SeekStart}, seek, "rotated")
-
-	seek, ok = resumeSeekInfo(state, "/var/log/syslog", 42, 50)
-	assert.True(t, ok)
-	assert.Equal(t, tail.SeekInfo{Offset: 0, Whence: io.SeekStart}, seek, "truncated")
+	assert.Equal(t, beginning, resumeSeekInfo(nil, "/var/log/syslog", 42, 200), "no state")
+	assert.Equal(t, beginning, resumeSeekInfo(state, "/var/log/other", 42, 200), "different path")
+	assert.Equal(t, tail.SeekInfo{Offset: 100, Whence: io.SeekStart},
+		resumeSeekInfo(state, "/var/log/syslog", 42, 200), "same file")
+	assert.Equal(t, beginning, resumeSeekInfo(state, "/var/log/syslog", 43, 200), "rotated")
+	assert.Equal(t, beginning, resumeSeekInfo(state, "/var/log/syslog", 42, 50), "truncated")
 }
 
 func TestProcessFileWritesAndUsesState(t *testing.T) {
@@ -73,13 +63,11 @@ func TestProcessFileWritesAndUsesState(t *testing.T) {
 	assert.NoError(t, os.WriteFile(logFile, []byte("line one\nline two\n"), 0644))
 
 	follow := false
-	fromLine := 0
 	input := &FileInputConfig{
-		File:           logFile,
-		Follow:         &follow,
-		FromLineNumber: &fromLine,
-		Patterns:       []string{"^line %{WORD:n}$"},
-		StateFile:      stateFile,
+		File:      logFile,
+		Follow:    &follow,
+		Patterns:  []string{"^line %{WORD:n}$"},
+		StateFile: stateFile,
 	}
 	g := initGrokProcessor()
 
@@ -102,7 +90,6 @@ func TestProcessFileWritesAndUsesState(t *testing.T) {
 	assert.NoError(t, err)
 	f.Close()
 
-	input.FromLineNumber = nil
 	wg.Add(1)
 	processFile(input, g)
 
@@ -112,4 +99,31 @@ func TestProcessFileWritesAndUsesState(t *testing.T) {
 	// Only the new line has been read
 	assert.Len(t, transportMock.Events(), 3)
 	assert.Equal(t, "line three", transportMock.lastEvent.Message)
+}
+
+func TestResolveStateDirConfigured(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	resolved, err := resolveStateDir(dir)
+	assert.NoError(t, err)
+	assert.Equal(t, dir, resolved)
+	assert.DirExists(t, dir, "directory is created")
+
+	// A path below a regular file cannot be created
+	file := filepath.Join(t.TempDir(), "file")
+	assert.NoError(t, os.WriteFile(file, nil, 0644))
+	_, err = resolveStateDir(filepath.Join(file, "state"))
+	assert.Error(t, err)
+}
+
+func TestGetStateFilePath(t *testing.T) {
+	stateDir, stateDirErr = "/srv/sentlog", nil
+	t.Cleanup(func() { stateDir, stateDirErr = "", nil })
+
+	path, err := getStateFilePath(&FileInputConfig{}, "/var/log/syslog")
+	assert.NoError(t, err)
+	assert.Equal(t, "/srv/sentlog/offset.var.log.syslog", path)
+
+	path, err = getStateFilePath(&FileInputConfig{StateFile: "/tmp/my.state"}, "/var/log/syslog")
+	assert.NoError(t, err)
+	assert.Equal(t, "/tmp/my.state", path, "state_file wins over state_dir")
 }

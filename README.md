@@ -98,6 +98,8 @@ sentry_dsn: https://XXX@sentry.io/YYY
 pattern_files:
   - ./patterns1.txt
   - ../patterns2.txt
+# Optional: directory for state files (see "State Files")
+state_dir: /var/lib/sentlog
 
 # List of files that we want to watch
 inputs:
@@ -134,7 +136,8 @@ The state file is a plain text file with three lines: the full path of the log f
 State files are named after the log file, with `/` replaced by `.`: `/var/log/syslog` becomes `offset.var.log.syslog`.
 They are stored in `/var/lib/sentlog/` when it is writable (usually as root);
 otherwise in `$XDG_STATE_HOME/sentlog/`, falling back to `~/.local/state/sentlog/`.
-Use `state_file` in an input's configuration to choose another path.
+Set `state_dir` in the configuration file to use another directory; sentlog creates it if needed and aborts when it is not writable.
+Use `state_file` in an input's configuration to choose the path of a single state file; it takes precedence over `state_dir`.
 
 On startup, a state file is used when it belongs to the same log file:
 
@@ -142,7 +145,8 @@ On startup, a state file is used when it belongs to the same log file:
   If the file is now smaller than the offset (it was truncated), reading starts at the beginning.
 - Different inode (the log file was rotated): reading starts at the beginning of the new file.
 
-Without a state file, `sentlog` starts at the end of the file.
+Without a state file (first start), `sentlog` reads the file from the beginning.
+Only when no state file can be written at all (no usable state directory and no `state_file`), it starts at the end of the file.
 An explicit `from_line_number` (`--from-line`) takes precedence over the state file.
 In dry-run mode state files are read, but not written.
 
