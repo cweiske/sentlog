@@ -7,6 +7,7 @@
 ## Table of Contents <!-- omit in toc -->
 - [Introduction](#Introduction)
 - [Downloads](#Downloads)
+- [Building](#Building)
 - [Command Line Arguments](#Command-Line-Arguments)
 - [Example](#Example)
 - [Configuration File](#Configuration-File)
@@ -22,6 +23,27 @@ And this is when `sentlog` steps in.
 ## Downloads
 
 `sentlog` binaries can be downloaded from [GitHub releases](https://github.com/getsentry/sentlog/releases).
+
+## Building
+
+Building from source requires [Go](https://go.dev/dl/) 1.20 or later:
+
+```sh
+go build
+```
+
+This creates the `sentlog` binary in the current directory.
+Static binaries for Linux and macOS are built into `out/` with:
+
+```sh
+make build-static-all
+```
+
+Run the tests with:
+
+```sh
+go test ./...
+```
 
 ## Command Line Arguments
 
