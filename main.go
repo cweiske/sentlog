@@ -48,11 +48,11 @@ func initSentry(config *Config) {
 	}
 
 	// Inputs with their own DSN get their own client
-	needsGlobalDsn := false
+	var inputsWithoutDsn []string
 	for i := range config.Inputs {
 		input := &config.Inputs[i]
 		if input.SentryDsn == "" {
-			needsGlobalDsn = true
+			inputsWithoutDsn = append(inputsWithoutDsn, input.File)
 			continue
 		}
 		client, err := sentry.NewClient(sentry.ClientOptions{Dsn: input.SentryDsn})
@@ -71,8 +71,11 @@ func initSentry(config *Config) {
 	}
 
 	if dsn == "" {
-		if needsGlobalDsn {
-			log.Fatal("No DSN found\n")
+		if len(inputsWithoutDsn) > 0 {
+			log.Fatalf(
+				"No DSN found for \"%s\":",
+				strings.Join(inputsWithoutDsn, "\", \""),
+			)
 		}
 		return
 	}
