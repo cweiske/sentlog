@@ -20,6 +20,9 @@ type CmdArgs struct {
 	verbose        *bool
 	fromLineNumber *int
 	config         *string
+
+	noFollowSet       bool
+	fromLineNumberSet bool
 }
 
 var (
@@ -123,18 +126,34 @@ func showGreeting() {
 
 }
 
+// applyCmdArgOverrides lets command line flags given by the user
+// override the settings of all inputs in the configuration file
+func applyCmdArgOverrides(config *Config, args *CmdArgs) {
+	for i := range config.Inputs {
+		if args.noFollowSet {
+			follow := !*args.noFollow
+			config.Inputs[i].Follow = &follow
+		}
+		if args.fromLineNumberSet {
+			fromLineNumber := *args.fromLineNumber
+			config.Inputs[i].FromLineNumber = &fromLineNumber
+		}
+	}
+}
+
 func main() {
 	initLogging()
 
-	args := CmdArgs{
-		file:           kingpin.Arg("file", "File to parse").String(),
-		pattern:        kingpin.Flag("pattern", "Pattern to look for").Short('p').String(),
-		dryRun:         kingpin.Flag("dry-run", "Dry-run mode").Default("false").Bool(),
-		noFollow:       kingpin.Flag("no-follow", "Do not wait for the new data").Bool(),
-		fromLineNumber: kingpin.Flag("from-line", "Start reading from this line number").Default("-1").Int(),
-		config:         kingpin.Flag("config", "Path to the configuration").Short('c').String(),
-		verbose:        kingpin.Flag("verbose", "Print every match").Short('v').Default("false").Bool(),
-	}
+	args := CmdArgs{}
+	args.file = kingpin.Arg("file", "File to parse").String()
+	args.pattern = kingpin.Flag("pattern", "Pattern to look for").Short('p').String()
+	args.dryRun = kingpin.Flag("dry-run", "Dry-run mode").Default("false").Bool()
+	args.noFollow = kingpin.Flag("no-follow", "Do not wait for the new data (overrides the configuration file)").
+		IsSetByUser(&args.noFollowSet).Bool()
+	args.fromLineNumber = kingpin.Flag("from-line", "Start reading from this line number (overrides the configuration file)").
+		IsSetByUser(&args.fromLineNumberSet).Default("-1").Int()
+	args.config = kingpin.Flag("config", "Path to the configuration").Short('c').String()
+	args.verbose = kingpin.Flag("verbose", "Print every match").Short('v').Default("false").Bool()
 	kingpin.Parse()
 
 	showGreeting()
@@ -175,6 +194,7 @@ func main() {
 		}
 		config = parsedConfig
 		log.Printf("Configuration file loaded: \"%s\"\n", configPath)
+		applyCmdArgOverrides(config, &args)
 	}
 
 	initSentry(config)

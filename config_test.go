@@ -72,3 +72,36 @@ inputs:
 		},
 	}, config)
 }
+
+func TestApplyCmdArgOverrides(t *testing.T) {
+	follow := true
+	fromLine := 5
+	newConfig := func() *Config {
+		return &Config{Inputs: []FileInputConfig{
+			{File: "/a.log", Follow: &follow, FromLineNumber: &fromLine},
+			{File: "/b.log"},
+		}}
+	}
+
+	// Flags not given: config stays untouched
+	noFollow := true
+	cmdFromLine := 10
+	config := newConfig()
+	applyCmdArgOverrides(config, &CmdArgs{noFollow: &noFollow, fromLineNumber: &cmdFromLine})
+	assert.True(t, *config.Inputs[0].Follow)
+	assert.Equal(t, 5, *config.Inputs[0].FromLineNumber)
+	assert.Nil(t, config.Inputs[1].Follow)
+	assert.Nil(t, config.Inputs[1].FromLineNumber)
+
+	// Flags given: all inputs are overridden
+	config = newConfig()
+	applyCmdArgOverrides(config, &CmdArgs{
+		noFollow: &noFollow, noFollowSet: true,
+		fromLineNumber: &cmdFromLine, fromLineNumberSet: true,
+	})
+	for _, input := range config.Inputs {
+		assert.False(t, *input.Follow)
+		assert.Equal(t, 10, *input.FromLineNumber)
+	}
+	assert.True(t, follow, "original value must not be modified")
+}

@@ -32,8 +32,8 @@ Flags:
       --help             Show context-sensitive help (also try --help-long and --help-man).
   -p, --pattern=PATTERN  Pattern to look for
       --dry-run          Dry-run mode
-      --no-follow        Do not wait for the new data
-      --from-line=-1     Start reading from this line number
+      --no-follow        Do not wait for the new data (overrides the configuration file)
+      --from-line=-1     Start reading from this line number (overrides the configuration file)
   -c, --config=CONFIG    Path to the configuration
   -v, --verbose          Print every match
 
@@ -45,6 +45,8 @@ Args:
 
 1. Basic: filename and pattern are specified on the command line
 2. Advanced: using the configuration file provided by `--config` argument
+
+When `--no-follow` or `--from-line` is given together with `--config`, it overrides the `follow` and `from_line_number` settings of all inputs in the configuration file.
 
 ## Example
 
