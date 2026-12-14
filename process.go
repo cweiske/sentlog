@@ -13,7 +13,7 @@ import (
 
 	"github.com/araddon/dateparse"
 	"github.com/getsentry/sentry-go"
-	"github.com/hpcloud/tail"
+	"github.com/nxadm/tail"
 	"github.com/vjeantet/grok"
 )
 
